@@ -1,0 +1,21 @@
+# Compiled binaries
+*.exe
+*.dll
+*.so
+*.dylib
+
+# Test binary / coverage
+*.test
+*.out
+
+# Go workspace (local only)
+go.work
+go.work.sum
+
+# Runtime storage (raw uploads + transcoded output)
+/storage/
+
+# Local tooling/editor settings
+/.claude/
+.idea/
+.vscode/
