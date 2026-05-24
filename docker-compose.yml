@@ -1,0 +1,98 @@
+services:
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: dekh-io-rabbitmq
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  redis:
+    image: redis:7-alpine
+    container_name: dekh-io-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  upload:
+    build:
+      context: .
+      dockerfile: Dockerfile.upload
+    container_name: dekh-io-upload
+    ports:
+      - "${UPLOAD_PORT:-8080}:8080"
+    environment:
+      - STORAGE_ROOT=/storage
+      - RAW_STORAGE_ROOT=/storage/raw
+      - RABBITMQ_URL=amqp://guest:guest@rabbitmq:5672/
+      - REDIS_URL=redis://redis:6379
+      - UPLOAD_PORT=8080
+      - MAX_UPLOAD_SIZE=536870912
+    volumes:
+      - storage_data:/storage
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.worker
+    container_name: dekh-io-worker
+    environment:
+      - STORAGE_ROOT=/storage
+      - RAW_STORAGE_ROOT=/storage/raw
+      - RABBITMQ_URL=amqp://guest:guest@rabbitmq:5672/
+      - REDIS_URL=redis://redis:6379
+      - WORKER_CONCURRENCY=2
+    volumes:
+      - storage_data:/storage
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  stream:
+    build:
+      context: .
+      dockerfile: Dockerfile.stream
+    container_name: dekh-io-stream
+    ports:
+      - "${STREAM_PORT:-8081}:8081"
+    environment:
+      - STORAGE_ROOT=/storage
+      - RAW_STORAGE_ROOT=/storage/raw
+      - REDIS_URL=redis://redis:6379
+      - STREAM_PORT=8081
+    volumes:
+      - storage_data:/storage
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  rabbitmq_data:
+  redis_data:
+  storage_data:
